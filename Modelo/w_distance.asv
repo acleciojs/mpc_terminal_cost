@@ -1,0 +1,360 @@
+
+
+
+    fprintf('=== Exemplo Prático com Visualização 3D ===\n\n');
+    
+    % Configuração da figura
+    figure('Position', [100, 100, 1200, 800]);
+    
+    % CASO 1: Elipsoide longe do politopo (sem colisão)
+    subplot(2,2,1);
+    fprintf('Caso 1: Elipsoide longe do politopo\n');
+    
+    Q_xi = [5; 5; 5];
+    R_BI = eye(3);
+    rx = 0.5; ry = 0.5; h = 0.5;
+    Q = create_ellipsoid_matrix(R_BI, rx, ry, h);
+    
+    A = [1  0  0; -1  0  0; 0  1  0; 0 -1  0; 0  0  1; 0  0 -1];
+    b = [1; 1; 1; 1; 1; 1];
+    
+    delta_val = delta_function(Q_xi, Q, A, b);
+    collision_free = check_collision(Q_xi, Q, A, b);
+    
+    plot_ellipsoid_polytope(Q_xi, Q, A, b, 'Caso 1: Sem Colisão (? ? 0)');
+    fprintf('?(Q,P) = %.6f\n', delta_val);
+    fprintf('Sem colisão: %s\n\n', string(collision_free));
+    
+    % CASO 2: Elipsoide dentro do politopo (colisão)
+    subplot(2,2,2);
+    fprintf('Caso 2: Elipsoide dentro do politopo\n');
+    
+    Q_xi = [0; 0; 0];
+    delta_val = delta_function(Q_xi, Q, A, b);
+    collision_free = check_collision(Q_xi, Q, A, b);
+    
+    plot_ellipsoid_polytope(Q_xi, Q, A, b, 'Caso 2: Com Colisão (? > 0)');
+    fprintf('?(Q,P) = %.6f\n', delta_val);
+    fprintf('Sem colisão: %s\n\n', string(collision_free));
+    
+    % CASO 3: Elipsoide rotacionado próximo ao politopo
+    subplot(2,2,3);
+    fprintf('Caso 3: Elipsoide rotacionado\n');
+    
+    Q_xi = [2; 0; 0];
+    theta = pi/4;
+    R_BI = [cos(theta) -sin(theta) 0;
+            sin(theta)  cos(theta) 0;
+            0           0          1];
+    rx = 1.0; ry = 0.3; h = 0.3;
+    Q = create_ellipsoid_matrix(R_BI, rx, ry, h);
+    
+    delta_val = delta_function(Q_xi, Q, A, b);
+    collision_free = check_collision(Q_xi, Q, A, b);
+    
+    plot_ellipsoid_polytope(Q_xi, Q, A, b, 'Caso 3: Rotacionado (? > 0)');
+    fprintf('?(Q,P) = %.6f\n', delta_val);
+    fprintf('Sem colisão: %s\n\n', string(collision_free));
+    
+    % CASO 4: Elipsoide tangente ao politopo
+    subplot(2,2,4);
+    fprintf('Caso 4: Elipsoide tangente\n');
+    
+    Q_xi = [1.6; 0; 0];  % Muito próximo da face
+    R_BI = eye(3);
+    rx = 0.5; ry = 0.5; h = 0.5;
+    Q = create_ellipsoid_matrix(R_BI, rx, ry, h);
+    
+    delta_val = delta_function(Q_xi, Q, A, b);
+    collision_free = check_collision(Q_xi, Q, A, b);
+    
+    plot_ellipsoid_polytope(Q_xi, Q, A, b, 'Caso 4: Tangente (? ? 0)');
+    fprintf('?(Q,P) = %.6f\n', delta_val);
+    fprintf('Sem colisão: %s\n', string(collision_free));
+end
+
+function plot_ellipsoid_polytope(Q_xi, Q, A, b, title_str)
+    % Plota um elipsoide e um politopo em 3D
+    
+    hold on;
+    grid on;
+    
+    % Plot do politopo (cubo)
+    plot_polytope(A, b);
+    
+    % Plot do elipsoide
+    plot_ellipsoid(Q_xi, Q);
+    
+    % Configurações do gráfico
+    xlabel('X');
+    ylabel('Y');
+    zlabel('Z');
+    title(title_str);
+    legend('Polytopo', 'Elipsoide', 'Location', 'best');
+    axis equal;
+    view(3);
+    rotate3d on;
+end
+
+function plot_polytope(A, b)
+    % Plota um politopo a partir da representação H (A*x <= b)
+    % Assume que é um cubo [-1,1]^3 para este exemplo
+    
+    % Define os vértices do cubo
+    vertices = [
+        -1 -1 -1;  % 1
+         1 -1 -1;  % 2
+         1  1 -1;  % 3
+        -1  1 -1;  % 4
+        -1 -1  1;  % 5
+         1 -1  1;  % 6
+         1  1  1;  % 7
+        -1  1  1   % 8
+    ];
+    
+    % Define as faces do cubo
+    faces = [
+        1 2 3 4;   % bottom
+        5 6 7 8;   % top
+        1 2 6 5;   % front
+        3 4 8 7;   % back
+        1 4 8 5;   % left
+        2 3 7 6    % right
+    ];
+    
+    % Plot do cubo
+    patch('Vertices', vertices, 'Faces', faces, ...
+          'FaceColor', 'blue', 'FaceAlpha', 0.3, ...
+          'EdgeColor', 'blue', 'LineWidth', 1.5);
+end
+
+function plot_ellipsoid(center, Q)
+    % Plota um elipsoide dado seu centro e matriz Q
+    
+    % Gera pontos na esfera unitária
+    [x, y, z] = sphere(30);
+    
+    % Transforma a esfera unitária no elipsoide
+    [n, m] = size(x);
+    xyz = [x(:), y(:), z(:)]';
+    
+    % Aplica a transformação: ellipsoid = center + sqrt(Q) * sphere
+    [V, D] = eig(Q);
+    sqrtQ = V * sqrt(D) * V';
+    xyz_transformed = sqrtQ * xyz;
+    
+    % Remodela para as dimensões originais
+    x_ell = reshape(xyz_transformed(1,:), n, m) + center(1);
+    y_ell = reshape(xyz_transformed(2,:), n, m) + center(2);
+    z_ell = reshape(xyz_transformed(3,:), n, m) + center(3);
+    
+    % Plot do elipsoide
+    surf(x_ell, y_ell, z_ell, ...
+         'FaceColor', 'red', 'FaceAlpha', 0.6, ...
+         'EdgeColor', 'red', 'EdgeAlpha', 0.3);
+    
+    % Plot do centro
+    plot3(center(1), center(2), center(3), 'ro', ...
+          'MarkerSize', 8, 'MarkerFaceColor', 'red');
+end
+
+% Funções auxiliares (as mesmas do código anterior)
+function w_val = w_distance(Q_xi, Q, S_i_a, S_i_b)
+    Q_xi = Q_xi(:);
+    S_i_a = S_i_a(:);
+    
+    term1 = S_i_b - S_i_a' * Q_xi;
+    term2 = sqrt(S_i_a' * Q * S_i_a);
+    denominator = sqrt(S_i_a' * S_i_a);
+    
+    w_val = (term1 + term2) / denominator;
+end
+
+function delta = delta_function(Q_xi, Q, A, b)
+    [m, ~] = size(A);
+    product = 1;
+    
+    for i = 1:m
+        a_i = A(i, :)';
+        b_i = b(i);
+        w_val = w_distance(Q_xi, Q, a_i, b_i);
+        w_plus = max(w_val, 0);
+        product = product * w_plus;
+    end
+    
+    delta = product;
+end
+
+function collision_free = check_collision(Q_xi, Q, A, b)
+    delta_val = delta_function(Q_xi, Q, A, b);
+    tolerance = 1e-10;
+    collision_free = (delta_val < tolerance);
+end
+
+function Q = create_ellipsoid_matrix(R_BI, rx, ry, h)
+    D = diag([rx^2, ry^2, h^2]);
+    Q = R_BI * D * R_BI';
+end
+
+% Função para animar o movimento do elipsoide
+function animate_ellipsoid_motion()
+    fprintf('=== Animação: Movimento do Elipsoide ===\n');
+    
+    figure('Position', [200, 200, 800, 600]);
+    
+    % Define o politopo (cubo)
+    A = [1  0  0; -1  0  0; 0  1  0; 0 -1  0; 0  0  1; 0  0 -1];
+    b = [1; 1; 1; 1; 1; 1];
+    
+    R_BI = eye(3);
+    rx = 0.5; ry = 0.5; h = 0.5;
+    
+    % Trajetória do elipsoide
+    t = linspace(0, 4*pi, 100);
+    x_traj = 3 * sin(t);
+    y_traj = 3 * cos(t);
+    z_traj = zeros(size(t));
+    
+    for i = 1:length(t)
+        clf;
+        hold on;
+        grid on;
+        
+        % Posição atual
+        Q_xi = [x_traj(i); y_traj(i); z_traj(i)];
+        Q = create_ellipsoid_matrix(R_BI, rx, ry, h);
+        
+        % Verifica colisão
+        delta_val = delta_function(Q_xi, Q, A, b);
+        collision_free = check_collision(Q_xi, Q, A, b);
+        
+        % Plota
+        plot_polytope(A, b);
+        plot_ellipsoid(Q_xi, Q);
+        
+        % Trajetória
+        plot3(x_traj(1:i), y_traj(1:i), z_traj(1:i), 'g-', 'LineWidth', 2);
+        
+        % Configurações
+        xlabel('X'); ylabel('Y'); zlabel('Z');
+        title(sprintf('Animação: ? = %.4f, Sem Colisão: %s', delta_val, string(collision_free)));
+        axis([-4 4 -4 4 -2 2]);
+        axis equal;
+        view(3);
+        
+        drawnow;
+        pause(0.05);
+    end
+end
+
+% Para executar:
+% main_example_with_visualization()
+% animate_ellipsoid_motion()
+
+function w_val = w_distance(Q_xi, Q, S_i_a, S_i_b)
+% Calcula a função de distância entre um elipsoide e um semi-espaço.
+% 
+% Equação (13): w(Q(?,Q), S_i(a_i,b_i)) = (b_i - a_i·? + (a_i·Q·a_i^T)^(1/2)) / (a_i·a_i^T)^(1/2)
+%
+% Parâmetros:
+% Q_xi : vetor (3x1) - Centro do elipsoide (?)
+% Q : matriz (3x3) - Matriz de forma do elipsoide
+% S_i_a : vetor (3x1) - Vetor normal do hiperplano (a_i)
+% S_i_b : escalar - Termo constante do hiperplano (b_i)
+%
+% Retorna:
+% w_val - Valor da função w
+
+    % Verifica e garante que os vetores estão no formato correto
+    Q_xi = Q_xi(:);  % Garante que é vetor coluna
+    S_i_a = S_i_a(:); % Garante que é vetor coluna
+    
+    % b_i - a_i·?
+    term1 = S_i_b - S_i_a' * Q_xi;
+    
+    % (a_i·Q·a_i^T)^(1/2)
+    term2 = sqrt(S_i_a' * Q * S_i_a);
+    
+    % (a_i·a_i^T)^(1/2)
+    denominator = sqrt(S_i_a' * S_i_a);
+    
+    % Calcula w
+    w_val = (term1 + term2) / denominator;
+end
+
+function delta = delta_function(Q_xi, Q, A, b)
+% Calcula a função ?(Q,P) da equação (14)
+%
+% ?(Q,P) = ?[w(Q,S_i(a_i,b_i))]_+ para i = 1,...,m
+% onde [?]_+ = max{?, 0}
+%
+% Parâmetros:
+% Q_xi : vetor (3x1) - Centro do elipsoide (?)
+% Q : matriz (3x3) - Matriz de forma do elipsoide
+% A : matriz (mx3) - Matriz de restrições do politopo
+% b : vetor (mx1) - Vetor de constantes do politopo
+%
+% Retorna:
+% delta - Valor da função ?
+
+    [m, ~] = size(A);
+    product = 1;
+    
+    for i = 1:m
+        % Obtém o i-ésimo semi-espaço
+        a_i = A(i, :)';
+        b_i = b(i);
+        
+        % Calcula w para o i-ésimo semi-espaço
+        w_val = w_distance(Q_xi, Q, a_i, b_i);
+        
+        % Aplica a função [·]_+ = max{·, 0}
+        w_plus = max(w_val, 0);
+        
+        % Acumula no produto
+        product = product * w_plus;
+    end
+    
+    delta = product;
+end
+
+function collision_free = check_collision(Q_xi, Q, A, b)
+% Verifica se o elipsoide e o politopo são disjuntos usando o Teorema 1
+%
+% De acordo com o Teorema 1:
+% Se ?(Q,P) = 0, então Q(?,Q) ? P = ? (sem colisão)
+%
+% Parâmetros:
+% Q_xi : vetor (3x1) - Centro do elipsoide
+% Q : matriz (3x3) - Matriz de forma do elipsoide
+% A : matriz (mx3) - Matriz de restrições do politopo
+% b : vetor (mx1) - Vetor de constantes do politopo
+%
+% Retorna:
+% collision_free - true se não há colisão, false caso contrário
+
+    delta_val = delta_function(Q_xi, Q, A, b);
+    
+    % Usa uma tolerância numérica para evitar problemas de precisão
+    tolerance = 1e-10;
+    collision_free = (delta_val < tolerance);
+end
+
+% Função para criar a matriz Q do elipsoide a partir da orientação
+function Q = create_ellipsoid_matrix(R_BI, rx, ry, h)
+% Cria a matriz de forma do elipsoide Q = R_BI * D * R_BI'
+%
+% Parâmetros:
+% R_BI : matriz (3x3) - Matriz de rotação do corpo para o frame inercial
+% rx, ry, h : escalares - Dimensões do elipsoide
+%
+% Retorna:
+% Q : matriz (3x3) - Matriz de forma do elipsoide
+
+    D = diag([rx^2, ry^2, h^2]);
+    Q = R_BI * D * R_BI';
+end
+
+
+% Para executar o exemplo, chame:
+% main_example()
